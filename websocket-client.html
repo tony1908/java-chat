@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Ping Pong Client</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        #messages { border: 1px solid #ccc; height: 300px; overflow-y: scroll; padding: 10px; margin: 10px 0; }
+        .message { margin: 5px 0; }
+        .sent { color: blue; }
+        .received { color: green; }
+        .error { color: red; }
+        .status { color: orange; }
+        input[type="text"] { width: 300px; padding: 5px; }
+        button { padding: 5px 10px; margin: 5px; }
+    </style>
+</head>
+<body>
+    <h1>WebSocket Ping Pong Client</h1>
+    
+    <div>
+        <button id="connectBtn">Connect</button>
+        <button id="disconnectBtn" disabled>Disconnect</button>
+        <span id="status">Disconnected</span>
+    </div>
+    
+    <div>
+        <input type="text" id="messageInput" placeholder="Type your message here..." disabled>
+        <button id="sendBtn" disabled>Send</button>
+        <button id="pingBtn" disabled>Send Ping</button>
+    </div>
+    
+    <div id="messages"></div>
+
+    <script>
+        let socket = null;
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const messageInput = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const pingBtn = document.getElementById('pingBtn');
+        const status = document.getElementById('status');
+        const messages = document.getElementById('messages');
+
+        function addMessage(message, type = '') {
+            const div = document.createElement('div');
+            div.className = `message ${type}`;
+            div.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function connect() {
+            socket = new WebSocket('ws://localhost:8080/websocket/');
+            
+            socket.onopen = function(event) {
+                status.textContent = 'Connected';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+                pingBtn.disabled = false;
+                addMessage('Connected to WebSocket server', 'status');
+            };
+            
+            socket.onmessage = function(event) {
+                addMessage(`Received: ${event.data}`, 'received');
+            };
+            
+            socket.onclose = function(event) {
+                status.textContent = 'Disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                messageInput.disabled = true;
+                sendBtn.disabled = true;
+                pingBtn.disabled = true;
+                addMessage(`Connection closed: ${event.code} - ${event.reason}`, 'status');
+                socket = null;
+            };
+            
+            socket.onerror = function(error) {
+                addMessage(`Error: ${error}`, 'error');
+            };
+        }
+
+        function disconnect() {
+            if (socket) {
+                socket.close();
+            }
+        }
+
+        function sendMessage() {
+            const message = messageInput.value.trim();
+            if (message && socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(message);
+                addMessage(`Sent: ${message}`, 'sent');
+                messageInput.value = '';
+            }
+        }
+
+        function sendPing() {
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send('ping');
+                addMessage('Sent: ping', 'sent');
+            }
+        }
+
+        connectBtn.addEventListener('click', connect);
+        disconnectBtn.addEventListener('click', disconnect);
+        sendBtn.addEventListener('click', sendMessage);
+        pingBtn.addEventListener('click', sendPing);
+        
+        messageInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
