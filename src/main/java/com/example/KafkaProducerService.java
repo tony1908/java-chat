@@ -29,14 +29,14 @@ public class KafkaProducerService {
         this.objectMapper = new ObjectMapper();
     }
     
-    public CompletableFuture<Void> sendMessage(String sessionId, String message) {
+    public CompletableFuture<Void> sendMessage(String sessionId, String room, String message) {
         CompletableFuture<Void> future = new CompletableFuture<>();
         
         try {
-            ChatMessage chatMessage = new ChatMessage(sessionId, message, System.currentTimeMillis());
+            ChatMessage chatMessage = new ChatMessage(sessionId, room, message, System.currentTimeMillis());
             String jsonMessage = objectMapper.writeValueAsString(chatMessage);
             
-            ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC_NAME, sessionId, jsonMessage);
+            ProducerRecord<String, String> record = new ProducerRecord<>(TOPIC_NAME, room, jsonMessage);
             
             producer.send(record, (metadata, exception) -> {
                 if (exception != null) {
@@ -63,19 +63,24 @@ public class KafkaProducerService {
     
     public static class ChatMessage {
         private String sessionId;
+        private String room;
         private String message;
         private long timestamp;
         
         public ChatMessage() {}
         
-        public ChatMessage(String sessionId, String message, long timestamp) {
+        public ChatMessage(String sessionId, String room, String message, long timestamp) {
             this.sessionId = sessionId;
+            this.room = room;
             this.message = message;
             this.timestamp = timestamp;
         }
         
         public String getSessionId() { return sessionId; }
         public void setSessionId(String sessionId) { this.sessionId = sessionId; }
+        
+        public String getRoom() { return room; }
+        public void setRoom(String room) { this.room = room; }
         
         public String getMessage() { return message; }
         public void setMessage(String message) { this.message = message; }

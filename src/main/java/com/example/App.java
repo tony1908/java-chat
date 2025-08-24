@@ -17,9 +17,8 @@ public class App {
         KafkaConsumerService kafkaConsumer = new KafkaConsumerService(kafkaBootstrapServers);
         
         kafkaConsumer.setMessageHandler(chatMessage -> {
-            System.out.println("Processing message from Kafka: " + chatMessage.getMessage());
-            WebSocketManager.broadcastToSession(chatMessage.getSessionId(), 
-                "Echo from Kafka: " + chatMessage.getMessage());
+            System.out.println("Processing message from Kafka for room " + chatMessage.getRoom() + ": " + chatMessage.getMessage());
+            WebSocketManager.broadcastToRoom(chatMessage.getRoom(), chatMessage.getMessage());
         });
         
         kafkaConsumer.start();

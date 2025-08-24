@@ -15,23 +15,42 @@ public class PingPongWebSocket extends WebSocketAdapter {
     @Override
     public void onWebSocketConnect(Session session) {
         super.onWebSocketConnect(session);
-        String sessionId = session.getRemoteAddress().toString();
-        WebSocketManager.addSession(session, sessionId);
-        System.out.println("Client connected: " + sessionId);
+        System.out.println("Client connected, waiting for user ID...");
     }
     
     @Override
     public void onWebSocketText(String message) {
         System.out.println("Received: " + message);
-        String sessionId = WebSocketManager.getSessionId(getSession());
+        String userId = WebSocketManager.getUserId(getSession());
         
         try {
+            if (userId == null) {
+                if (message.trim().startsWith("USER:")) {
+                    String[] parts = message.trim().substring(5).trim().split(":");
+                    if (parts.length >= 1 && !parts[0].isEmpty()) {
+                        String newUserId = parts[0];
+                        String room = parts.length > 1 && !parts[1].isEmpty() ? parts[1] : "general";
+                        WebSocketManager.addSession(getSession(), newUserId, room);
+                        getSession().getRemote().sendString("Welcome " + newUserId + "! You joined room '" + room + "'");
+                        WebSocketManager.broadcastToRoom(room, newUserId + " joined room '" + room + "'");
+                        System.out.println("User registered: " + newUserId + " in room: " + room);
+                    } else {
+                        getSession().getRemote().sendString("Please provide a valid user ID: USER:yourname or USER:yourname:roomname");
+                    }
+                } else {
+                    getSession().getRemote().sendString("Please identify yourself first: USER:yourname or USER:yourname:roomname");
+                }
+                return;
+            }
+            
             if ("ping".equalsIgnoreCase(message.trim())) {
                 getSession().getRemote().sendString("pong");
-                System.out.println("Sent: pong");
+                System.out.println("Sent: pong to " + userId);
             } else {
+                String userRoom = WebSocketManager.getUserRoom(getSession());
+                String chatMessage = userId + ": " + message;
                 if (kafkaProducer != null) {
-                    kafkaProducer.sendMessage(sessionId, message)
+                    kafkaProducer.sendMessage(userId, userRoom, chatMessage)
                         .thenRun(() -> System.out.println("Message sent to Kafka successfully"))
                         .exceptionally(throwable -> {
                             System.err.println("Failed to send message to Kafka: " + throwable.getMessage());
@@ -43,8 +62,10 @@ public class PingPongWebSocket extends WebSocketAdapter {
                             return null;
                         });
                 } else {
-                    getSession().getRemote().sendString("Echo: " + message);
-                    System.out.println("Sent: Echo: " + message);
+                    if (userRoom != null) {
+                        WebSocketManager.broadcastToRoom(userRoom, chatMessage);
+                        System.out.println("Broadcasted to room " + userRoom + ": " + chatMessage);
+                    }
                 }
             }
         } catch (Exception e) {
@@ -55,8 +76,15 @@ public class PingPongWebSocket extends WebSocketAdapter {
     @Override
     public void onWebSocketClose(int statusCode, String reason) {
         super.onWebSocketClose(statusCode, reason);
+        String userId = WebSocketManager.getUserId(getSession());
+        String userRoom = WebSocketManager.getUserRoom(getSession());
         WebSocketManager.removeSession(getSession());
-        System.out.println("Client disconnected: " + statusCode + " - " + reason);
+        if (userId != null && userRoom != null) {
+            WebSocketManager.broadcastToRoom(userRoom, userId + " left room '" + userRoom + "'");
+            System.out.println("User disconnected: " + userId + " from room " + userRoom + " (" + statusCode + " - " + reason + ")");
+        } else {
+            System.out.println("Client disconnected: " + statusCode + " - " + reason);
+        }
     }
     
     @Override
